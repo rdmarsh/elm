@@ -87,7 +87,9 @@ LOCK = threading.Lock()
 
 OPS = {">": operator.gt, ">=": operator.ge, "<": operator.lt, "<=": operator.le,
        "=": operator.eq, "==": operator.eq, "!=": operator.ne}
-OPS.update({"|" + k: (lambda f: lambda v, t: f(abs(v), t))(f) for k, f in list(OPS.items())})   # |> etc: abs(value)
+# |> |>= ... compare the absolute value: confirmed by the user (2026-12-07), not found in LM's docs,
+# and not testable on the test portal (no value there goes past the negative threshold)
+OPS.update({"|" + k: (lambda f: lambda v, t: f(abs(v), t))(f) for k, f in list(OPS.items())})
 
 
 class ElmError(Exception):
