@@ -83,6 +83,38 @@ What it adds up to:
   the evals tie.
 
 
+## 2026-12-07: replaying raw polls against LM's own alerts (tools/elm-threshold-whatif.py)
+
+The question was "how many alerts would we have had at 80% instead of 95%?".
+The tool replays raw polls against other thresholds and counts episodes. To
+check it, it also replays the current threshold and matches the result
+against LM's real alerts. That check found a bug on its first real test.
+
+* LM's trigger and clear intervals count the polls *after* the first: an
+  interval of N needs N + 1 polls in a row. Read as N, a server set to 2/0
+  gave 287 episodes against LM's 97 (33% agreement). Read as N + 1, it gave 98
+  against 97 (91%), starting on the same poll. A first test with 0/0 matched
+  125/125 either way, so it could not show the bug.
+* The 9% left over is LM's own behaviour at the edge: every miss and extra is
+  a 5-10 minute episode within about 1% of the threshold.
+* A third test (`|> 0.1`, a clock offset, 0/0) matched 53/53. It does not
+  prove `|>` means absolute value: the offset never went past -0.1.
+* Lower thresholds can mean fewer alerts. A value that hovers between 87 and
+  97 gave 43 episodes at 80, 167 at 85 and 292 at 90: it stays over 80 as a
+  few long episodes, but keeps crossing 90.
+* An instance with no values (dead collector, or SNMP returning No Data)
+  replays as 0 episodes, which looks like an answer. Those are now left out
+  and named.
+* The data API's 500-row page is per instance, not per response. Raw polls
+  went back at least 730 days. The per-device alert-settings list timed out at
+  120s on a device with ~70 DataSources, so it is one call per instance.
+* Side lesson: the test server's collector had been down for four weeks
+  because its service account's password expired under a test ageing policy.
+  The services kept running until the next reboot, three weeks after the
+  account became unusable. Then PAM refused to start the account's systemd
+  manager, and a reinstall "succeeded" without fixing it.
+
+
 ## 2026-11-12: a customer's name after "the", refused as off topic
 
 "Tell me about the zenith company" (qwen3-vl-4b, the test portal, where
