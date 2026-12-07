@@ -22,10 +22,18 @@ class Replay(unittest.TestCase):
         s = series(96, 50, 96, 96, 50, 50, 50)
         self.assertEqual(w.replay(s, 95, ">=", 2, 1), [[180, 240]])
 
-    def test_zero_and_one_trigger_on_the_first_poll(self):
+    def test_polls_needed_is_interval_plus_one(self):
+        # LM's interval counts the polls after the first (checked against LM's alerts, 2026-12-07)
+        self.assertEqual([w.polls_needed(n) for n in (-1, 0, 1, 2, 5)], [1, 1, 2, 3, 6])
+
+    def test_zero_or_one_poll_triggers_on_the_first(self):
         s = series(50, 96, 50)
         for n in (0, 1):
-            self.assertEqual(w.replay(s, 95, ">=", n, 0), [[60, 120]])
+            self.assertEqual(w.replay(s, 95, ">=", n, n), [[60, 120]])
+
+    def test_interval_two_needs_three_polls(self):
+        s = series(96, 96, 50, 96, 96, 96, 50)
+        self.assertEqual(w.replay(s, 95, ">=", w.polls_needed(2), w.polls_needed(0)), [[300, 360]])
 
     def test_clear_needs_polls_in_a_row(self):
         s = series(96, 50, 96, 50, 50, 50, 96)

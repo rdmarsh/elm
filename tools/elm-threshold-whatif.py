@@ -7,7 +7,12 @@ episodes, not points: an episode starts once the value meets the threshold
 for the trigger count of polls in a row, and ends once it has not met it for
 the clear count of polls in a row. There is no separate clear level.
 
-The trigger and clear counts, and the comparison (> or >= ...), are the ones
+LM's trigger and clear intervals count polls after the first: an interval of
+N asks for N + 1 polls in a row, so 0 is the first poll (checked against
+LM's own alerts on the test portal, 2026-12-07: 0/0 matched 125 of 125 alerts
+as 1 and 1 poll, and 2/0 matched 91% as 3 and 1, against 33% as 2 and 1).
+
+The trigger and clear intervals, and the comparison (> or >= ...), are the ones
 that apply to each instance, taken in LM's order: the instance, its instance
 group, the device's DataSource, the nearest device group, the DataSource
 default (DeviceDatasourceInstanceAlertSettingListOfDSI, one call per instance). An instance with
@@ -191,15 +196,17 @@ def effective_setting(rec):
 
 
 def polls_needed(interval):
-    """Polls in a row an LM trigger or clear interval asks for: 0 and 1 both mean the first one."""
-    return max(1, interval)
+    """Polls in a row an LM trigger or clear interval asks for: the interval counts the polls after
+    the first, so N asks for N + 1, and 0 (or unset) is the first poll."""
+    return max(0, interval) + 1
 
 
-def replay(polls, threshold, op, trigger, clear, nodata_breaks=False):
+def replay(polls, threshold, op, need_on, need_off, nodata_breaks=False):
     """Alert episodes in polls [(epoch, value or None), ...] (ascending), as [start, end] lists:
-    start is the poll that triggered, end the poll that cleared (None if still open)."""
+    start is the poll that triggered, end the poll that cleared (None if still open).
+    need_on and need_off are polls in a row (see polls_needed), not LM's intervals."""
     hit_at = OPS[op]
-    need_on, need_off = polls_needed(trigger), polls_needed(clear)
+    need_on, need_off = max(1, need_on), max(1, need_off)
     episodes, open_, on, off = [], None, 0, 0
     for t, v in polls:
         if no_data(v):
@@ -452,22 +459,28 @@ def check_device(dev, ds, dp, args, group_sdts):
             left["instance with no threshold"] += 1
             continue
         p = polls.get(inst["id"]) or polls.get(inst["name"]) or polls.get(name) or []
+        if not any(v is not None for t, v in p if args.t0 <= t < args.t1):
+            # not collected, or every poll No Data: its 0 episodes would read as an answer
+            left["instance with no values in the period (not collected, or all No Data)"] += 1
+            continue
         if inst.get("stopMonitoring"):
             left["instance not monitored now (kept: it may have been in the period)"] += 1
         groups = dev["_groups"]
         wins = sdt_windows([x for x in sdts
                             if sdt_applies(x, dev["id"], hds, inst["id"], inst.get("groupId"), groups)])
-        slack = ds["collectInterval"] * (polls_needed(s["trigger"]) + 2)
+        on, off = polls_needed(s["trigger"]), polls_needed(s["clear"])
+        slack = ds["collectInterval"] * (on + 2)
         horizon = args.t1 + WARMUP
         real = merge_alerts(by_inst.get(inst["id"], []))
 
         row = {"device": dev["displayName"], "instance": name, "expr": s["expr"], "setting from": s["source"],
-               "trigger polls": polls_needed(s["trigger"]), "clear polls": polls_needed(s["clear"]),
+               "trigger interval": s["trigger"], "clear interval": s["clear"],
+               "trigger polls": on, "clear polls": off,
                "polls": sum(1 for t, _ in p if args.t0 <= t < args.t1),
                "no data polls": sum(1 for t, v in p if args.t0 <= t < args.t1 and v is None),
                "sdt windows": len(wins), "lm dynamic-threshold alerts (left out)": ad_alerts.get(inst["id"], 0)}
 
-        current = starting_in(replay(p, s["levels"][0], s["op"], s["trigger"], s["clear"], args.nodata_breaks),
+        current = starting_in(replay(p, s["levels"][0], s["op"], on, off, args.nodata_breaks),
                               args.t0, args.t1)
         m, miss, extra, offs = match(current, real, slack, horizon)
         row.update({"lm episodes": len(real), "current replay": len(current),
@@ -475,7 +488,7 @@ def check_device(dev, ds, dp, args, group_sdts):
                     "_offsets": [o / ds["collectInterval"] for o in offs]})
         row[f"current ({s['levels'][0]:g})"] = len(current)
         for thr in args.thresholds:
-            eps = starting_in(replay(p, thr, s["op"], s["trigger"], s["clear"], args.nodata_breaks), args.t0, args.t1)
+            eps = starting_in(replay(p, thr, s["op"], on, off, args.nodata_breaks), args.t0, args.t1)
             row[f"{thr:g}"] = len(eps)
             row[f"{thr:g} outside SDT"] = sum(1 for e in eps if not in_windows(e[0], wins))
         row["current outside SDT"] = sum(1 for e in current if not in_windows(e[0], wins))
@@ -532,9 +545,11 @@ def report(rows, left, args, scope, ds, splits):
           f"No Data polls {'end an episode' if args.nodata_breaks else 'hold the state'}. "
           f"Run {time.strftime('%Y-%m-%d %H:%M %Z')}.\n")
 
-    combos = collections.Counter((r["expr"], r["trigger polls"], r["clear polls"], r["setting from"]) for r in rows)
+    polls = lambda n: f"{n} poll{'s' if n != 1 else ''}"
+    combos = collections.Counter((r["expr"], f'{r["trigger interval"]} ({polls(r["trigger polls"])})',
+                                  f'{r["clear interval"]} ({polls(r["clear polls"])})', r["setting from"]) for r in rows)
     print("## Alert settings in use\n")
-    print(table(["Threshold", "Trigger polls", "Clear polls", "From", "Instances"],
+    print(table(["Threshold", "Trigger interval", "Clear interval", "From", "Instances"],
                 [[e, t, c, src, n] for (e, t, c, src), n in combos.most_common()]) if combos else "None.")
     print()
 

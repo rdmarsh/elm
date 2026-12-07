@@ -504,6 +504,8 @@ tools/elm-threshold-whatif.py -p portal01 --datasource NAME --datapoint NAME \
 tools/elm-threshold-whatif.py ... --device example-esx01    # one device first
 ```
 
+- LM's trigger and clear intervals count the polls after the first: an
+  interval of 2 needs 3 polls in a row, 0 the first poll.
 - The comparison, trigger and clear polls are each instance's own, from its
   alert settings in LM's order (instance, instance group, device DataSource,
   nearest device group, DataSource default). Only the threshold changes.
