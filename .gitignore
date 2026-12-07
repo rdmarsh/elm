@@ -161,3 +161,6 @@ SKILLS_USED.md
 # the certificates are not committed.
 samara/certs/*
 !samara/certs/.gitkeep
+
+# Output of tools/ scripts (device and instance names from a portal); never committed
+tools/out/

@@ -28,6 +28,7 @@ LogicModules
 - [Change advice](#change-advice) — `tools/elm-change-advice.py`
 - [Datasource usage matrix](#datasource-usage-matrix) — `tools/elm-datasource-matrix.py`
 - [Collection gaps](#collection-gaps) — `tools/elm-collection-gaps.py`
+- [Threshold what-if](#threshold-what-if) — `tools/elm-threshold-whatif.py`
 
 Comparing portals
 - [Portal matrix](#portal-matrix) — `tools/portal-matrix.py`
@@ -487,6 +488,37 @@ and this is not configurable. Datasources with no remaining devices are dropped
 (empty columns), and only devices using at least one matching datasource appear
 as rows. "Applied" is the live device→datasource association, not the daily
 `auto.activedatasources` property.
+
+## Threshold what-if
+
+`tools/elm-threshold-whatif.py` answers "how many alerts would we have had at
+a lower threshold?" for one datapoint across the devices in a group. It
+replays each instance's raw polls against other thresholds (default 80, 85
+and 90) and counts alert episodes, not points: an episode starts after the
+instance's trigger count of polls in a row at or over the threshold, and ends
+after its clear count of polls under it.
+
+```shell
+tools/elm-threshold-whatif.py -p portal01 --datasource NAME --datapoint NAME \
+    --group 'Customers/Example' --subgroups --start 2026-11-01 --end 2026-11-30
+tools/elm-threshold-whatif.py ... --device example-esx01    # one device first
+```
+
+- The comparison, trigger and clear polls are each instance's own, from its
+  alert settings in LM's order (instance, instance group, device DataSource,
+  nearest device group, DataSource default). Only the threshold changes.
+- `--datasource` takes the DataSource name; a display name works only when
+  no other DataSource shares it (several are called "Memory").
+- No Data polls hold the state; `--nodata-breaks` makes them end an episode.
+- Every total is given twice: all episodes, and only those that started
+  outside an SDT covering the instance.
+- It replays each instance's current threshold too and matches that against
+  LM's real alerts (matched, missed, extra). Below `--agree` (default 80%) the
+  report says plainly not to rely on the other numbers.
+- Dates are Australia/Sydney and `--end` is inclusive.
+- The per-instance CSV goes to `tools/out/`, which git ignores: it has device
+  and instance names, never values.
+- Unit tests for the replay: `python3 -m unittest discover -s tools/tests`.
 
 ## Collection gaps
 
