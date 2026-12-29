@@ -607,6 +607,7 @@ testbasicoffline: testhelp ## Test basic flags, no request sent    (offline)
 	@echo testing: $(testbin) -V ; $(testbin) -V >/dev/null
 	@echo testing: $(testbin) --help includes --profile ; $(testbin) --help | grep -q -- '--profile'
 	@echo testing: --profile foo.ini strips .ini extension ; $(testbin) --profile __elm_test__.ini DeviceList 2>&1 | grep -qE 'Config file:.*__elm_test__\.ini$$'
+	@echo testing: --config names a missing file ; $(testbin) --config __elm_missing__.ini DeviceList --help 2>&1 | grep -qE 'Error: .*--config.*__elm_missing__\.ini.*does not exist'
 	@echo testing: $(testbin) --list ; $(testbin) --list >/dev/null
 	@echo testing: $(testbin) -l ; $(testbin) -l >/dev/null
 	@echo testing: --list marks default profile active ; $(testbin) --list | grep -q '^\* config'
